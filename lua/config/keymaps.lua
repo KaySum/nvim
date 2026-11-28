@@ -5,7 +5,7 @@
 vim.keymap.set({ "n", "v" }, "<C-d>", "<C-d>zz", { desc = "Half-page down and center cursor" })
 vim.keymap.set({ "n", "v" }, "<C-u>", "<C-u>zz", { desc = "Half-page up and center cursor" })
 
-vim.keymap.set({ "n", "i", "v" }, "<D-s>", "<cmd>w<cr>", { desc = "Save file" })
+vim.keymap.set({ "n", "i", "v" }, "<D-s>", "<cmd>update<cr>", { desc = "Save file" })
 
 -- \V (very nomagic) makes search literal; backspace over it for a regex search
 vim.keymap.set({ "n", "x", "o" }, "/", "/\\V", { desc = "Literal search forward" })
