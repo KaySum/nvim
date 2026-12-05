@@ -30,6 +30,10 @@ function Backend:init()
   self.external = true
 end
 
+-- When Rex fails to open or attach an agent, Rex.call has said why; failing with this keeps
+-- sidekick from marking the session attached anyway.
+local REFUSED = "Rex did not open or attach the agent"
+
 function Backend:start()
   local unset, set = {}, {}
   for k, v in pairs(self.tool.env or {}) do
@@ -47,7 +51,7 @@ function Backend:start()
     nvim = Rex.nvim_addr(),
   })
   if not res then
-    return
+    error(REFUSED, 0)
   end
   self.rex_block = res.block_id
   self.id = "rex: " .. res.block_id
@@ -56,10 +60,8 @@ function Backend:start()
   watch()
 end
 
-local REFUSED = "Rex refused to attach the agent"
-
 -- Reattaching brings the agent beside this nvim, like sidekick showing its terminal. Rex refuses
--- one another nvim took meanwhile (Rex.call says why): failing keeps sidekick from marking it attached.
+-- one another nvim took meanwhile.
 function Backend:attach()
   if not Rex.call("agent_attach", { block_id = self.rex_block, nvim = Rex.nvim_addr() }) then
     error(REFUSED, 0)
