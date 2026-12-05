@@ -11,16 +11,19 @@ Backend.__index = Backend
 Backend.priority = 60
 
 -- is_running() is polled by sidekick (e.g. the statusline), so share one listing briefly.
--- A failed read keeps the last list: taken as empty, sidekick would detach, and so close, live agents.
-local agents, listed_at, stale = {}, 0, true
+local agents, listed_at, stale, known = {}, 0, true, false
+
+--- The agents last listed, and whether Rex answered the last read. While it doesn't, nothing is
+--- taken for gone: sidekick detaches, and so closes, any agent it thinks has stopped.
 local function list(fresh)
   if fresh or stale or vim.uv.now() - listed_at > 1000 then
     local res = Rex.call("agent_list")
+    known = res ~= nil
     if res then
       agents, listed_at, stale = res.agents or {}, vim.uv.now(), false
     end
   end
-  return agents
+  return agents, known
 end
 
 local function watch()
@@ -59,8 +62,6 @@ function Backend:start()
   self.rex_block = res.block_id
   self.id = "rex: " .. res.block_id
   self.started = true
-  -- Listed now, so that a failed read before Rex is asked again doesn't take it for gone.
-  agents[#agents + 1] = { block_id = res.block_id, name = self.tool.name, cwd = self.cwd, owner = vim.env.REX_BLOCK }
   stale = true
   watch()
 end
@@ -80,7 +81,11 @@ function Backend:detach()
 end
 
 function Backend:is_running()
-  for _, a in ipairs(list()) do
+  local listed, known = list()
+  if not known then
+    return true
+  end
+  for _, a in ipairs(listed) do
     if a.block_id == self.rex_block then
       return true
     end
@@ -98,11 +103,20 @@ end
 
 function Backend.sessions()
   local tools = require("sidekick.config").cli.tools
-  local ret = {} ---@type sidekick.cli.session.State[]
-  for _, a in ipairs(list(true)) do
+  local ret, ids = {}, {} ---@type sidekick.cli.session.State[], table<string,boolean>
+  local listed, known = list(true)
+  for _, a in ipairs(listed) do
     -- Agents owned by another live nvim stay with it; Rex also refuses to attach them here.
     if tools[a.name] and (a.owner == nil or a.owner == vim.env.REX_BLOCK) then
       ret[#ret + 1] = { id = "rex: " .. a.block_id, cwd = a.cwd, tool = a.name, rex_block = a.block_id }
+      ids[ret[#ret].id] = true
+    end
+  end
+  if not known then -- This nvim's agents stay, whatever the last list said of them.
+    for id, s in pairs(require("sidekick.cli.session")._attached) do
+      if s.backend == "rex" and not ids[id] then
+        ret[#ret + 1] = { id = id, cwd = s.cwd, tool = s.tool.name, rex_block = s.rex_block }
+      end
     end
   end
   return ret
