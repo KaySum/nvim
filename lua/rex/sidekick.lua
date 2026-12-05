@@ -56,9 +56,14 @@ function Backend:start()
   watch()
 end
 
--- Reattaching brings the agent beside this nvim, like sidekick showing its terminal.
+local REFUSED = "Rex refused to attach the agent"
+
+-- Reattaching brings the agent beside this nvim, like sidekick showing its terminal. Rex refuses
+-- one another nvim took meanwhile (Rex.call says why): failing keeps sidekick from marking it attached.
 function Backend:attach()
-  Rex.call("agent_attach", { block_id = self.rex_block, nvim = Rex.nvim_addr() })
+  if not Rex.call("agent_attach", { block_id = self.rex_block, nvim = Rex.nvim_addr() }) then
+    error(REFUSED, 0)
+  end
   watch()
 end
 
@@ -106,9 +111,14 @@ local function select(filter)
         return
       end
       local again = state.attached -- picking an already attached agent still brings it here
-      state = require("sidekick.cli.state").attach(state, { show = true })
-      if again and state.session.backend == "rex" then
-        state.session:attach()
+      local ok, err = pcall(function()
+        state = require("sidekick.cli.state").attach(state, { show = true })
+        if again and state.session.backend == "rex" then
+          state.session:attach()
+        end
+      end)
+      if not ok and err ~= REFUSED then
+        error(err, 0)
       end
     end,
   })
