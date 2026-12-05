@@ -11,11 +11,14 @@ Backend.__index = Backend
 Backend.priority = 60
 
 -- is_running() is polled by sidekick (e.g. the statusline), so share one listing briefly.
-local agents, listed_at = nil, 0
+-- A failed read keeps the last list: taken as empty, sidekick would detach, and so close, live agents.
+local agents, listed_at, stale = {}, 0, true
 local function list(fresh)
-  if fresh or not agents or vim.uv.now() - listed_at > 1000 then
-    agents = (Rex.call("agent_list") or {}).agents or {}
-    listed_at = vim.uv.now()
+  if fresh or stale or vim.uv.now() - listed_at > 1000 then
+    local res = Rex.call("agent_list")
+    if res then
+      agents, listed_at, stale = res.agents or {}, vim.uv.now(), false
+    end
   end
   return agents
 end
@@ -56,7 +59,7 @@ function Backend:start()
   self.rex_block = res.block_id
   self.id = "rex: " .. res.block_id
   self.started = true
-  agents = nil
+  stale = true
   watch()
 end
 
@@ -70,7 +73,7 @@ function Backend:attach()
 end
 
 function Backend:detach()
-  agents = nil
+  stale = true
   vim.system({ "rex", "block", "close", "-s", vim.env.REX_BLOCK, self.rex_block })
 end
 
@@ -143,7 +146,7 @@ local function close()
     if not res.agent then
       return vim.notify("No agent in this tab", vim.log.levels.WARN, { title = "Sidekick" })
     end
-    agents = nil
+    stale = true
     local Session = require("sidekick.cli.session")
     local session = Session._attached["rex: " .. res.block_id]
     if session then
