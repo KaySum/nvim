@@ -59,6 +59,8 @@ function Backend:start()
   self.rex_block = res.block_id
   self.id = "rex: " .. res.block_id
   self.started = true
+  -- Listed now, so that a failed read before Rex is asked again doesn't take it for gone.
+  agents[#agents + 1] = { block_id = res.block_id, name = self.tool.name, cwd = self.cwd, owner = vim.env.REX_BLOCK }
   stale = true
   watch()
 end
